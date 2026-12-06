@@ -47,8 +47,6 @@ pub enum Error {
         pci_addr: String,
         io_error: std::io::Error,
     },
-    #[error("DRI device path not found for PCI device {pci_addr}")]
-    DriDevicePathNotFound { pci_addr: String },
     #[error("DRM uevent path not found: {path} for PCI device {pci_addr}")]
     DrmUeventPathNotFound { path: PathBuf, pci_addr: String },
     #[error("Failed to write '{content}' to uevent file {path}: {io_error}")]
@@ -254,38 +252,54 @@ pub fn get_driver_path(pci_addr: &str) -> Option<PathBuf> {
     }
 }
 
-#[tracing::instrument(skip_all)]
+#[tracing::instrument()]
 pub fn unbind_gpu_from_kwin(device: &PCIDevice) -> Result<(), Error> {
+    use std::thread;
+    use std::time::Duration;
+
+    let mut removed_any = false;
+
+    if let Some(dri_device_path) = &device.dri_device_path {
+        write_drm_uevent(&device.pci_addr, dri_device_path, "remove")?;
+        removed_any = true;
+    }
+
+    if let Some(dri_render_path) = &device.dri_render_path {
+        write_drm_uevent(&device.pci_addr, dri_render_path, "remove")?;
+        removed_any = true;
+    }
+
+    if removed_any {
+        thread::sleep(Duration::from_millis(50));
+    }
+
+    Ok(())
+}
+
+#[tracing::instrument()]
+fn write_drm_uevent(pci_addr: &str, dri_node_path: &Path, action: &str) -> Result<(), Error> {
     use std::fs;
 
-    let dri_device_path =
-        device
-            .dri_device_path
-            .as_ref()
-            .ok_or_else(|| Error::DriDevicePathNotFound {
-                pci_addr: device.pci_addr.clone(),
-            })?;
-
     let path = Path::new("/sys/bus/pci/devices/")
-        .join(&device.pci_addr)
+        .join(pci_addr)
         .join("drm")
         .join(
-            dri_device_path
+            dri_node_path
                 .file_name()
-                .expect("DRI device path missing filename component"),
+                .expect("DRI node path missing filename component"),
         )
         .join("uevent");
 
     if !path.exists() {
         return Err(Error::DrmUeventPathNotFound {
             path: path.clone(),
-            pci_addr: device.pci_addr.clone(),
+            pci_addr: pci_addr.to_string(),
         });
     }
 
-    fs::write(&path, "remove").map_err(|error| Error::FailedToWriteToUeventFile {
+    fs::write(&path, action).map_err(|error| Error::FailedToWriteToUeventFile {
         path: path.clone(),
-        content: "remove".to_string(),
+        content: action.to_string(),
         io_error: error,
     })?;
 

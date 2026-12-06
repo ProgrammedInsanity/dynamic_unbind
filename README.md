@@ -4,6 +4,9 @@ This project aims to provide a robust script to unbind the chosen GPU from the D
 
 The script achieves this by doing lots of checks and extensive logging to ensure that each issue is easily diagnosable. I have been using this for over year and it's so nice not having to muck about in the the file system adding new scripts moving them or fix/program them and instead just configure it in the VM config itself.
 
+**Notice: On KDE Plasma 6.7+, KWin's Vulkan/EGL initialization causes NVIDIA's userspace driver to keep `/dev/nvidia*` and `/dev/dri/renderD*` handles open ([KDE Bug #521814](https://bugs.kde.org/show_bug.cgi?id=521814)), so unbinding an NVIDIA GPU from the NVIDIA driver requires restricting Kwin from your NVIDIA GPU via `KWIN_RENDER_NODES`, `VK_DRIVER_FILES`, and `__EGL_VENDOR_LIBRARY_FILENAMES`. It's now not possible to unbind a GPU from kwin. Just when everything worked something has to mess it up again, nice...**
+
+
 ## How it works
 
 It makes use of the fact that libvirt passes the whole xml configuration to hook scripts. With this you can write a hook script that works for every vm so that you only have to change the xml config instead of moving files or editing scripts. We cannot add custom xml so the config for dynamic unbind is defined in the metadata section.

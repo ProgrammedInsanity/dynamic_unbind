@@ -170,15 +170,13 @@ fn begin(xml_data: &libvirt_xml::VMConfiguration, libvirt_args: &LibvirtArgs) {
             std::process::exit(1);
         }
 
-        if device.dri_device_path.is_some() {
-            let _ = pci_device::unbind_gpu_from_kwin(device).inspect_err(|error| {
-                error!(
-                    "Failed to unbind GPU {} from KWin with error: \"{error}\"",
-                    device.pci_addr
-                );
-                std::process::exit(1);
-            });
-        }
+        let _ = pci_device::unbind_gpu_from_kwin(device).inspect_err(|error| {
+            error!(
+                "Failed to unbind GPU {} from KWin with error: \"{error}\"",
+                device.pci_addr
+            );
+            std::process::exit(1);
+        });
 
         if let Err(e) = device.unbind_from_driver() {
             error!(
